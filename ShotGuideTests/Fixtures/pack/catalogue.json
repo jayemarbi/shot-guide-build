@@ -1,0 +1,25 @@
+{
+ "schema": "shot-guide-catalogue",
+ "schema_version": 1,
+ "catalogue_version": "t1",
+ "contexts": [],
+ "categories": [
+  "Lorem"
+ ],
+ "shots": [
+  {
+   "id": "SC-001",
+   "name": "Lorem",
+   "clips": [
+    "SC-001-R1"
+   ]
+  },
+  {
+   "id": "SC-002",
+   "name": "Ipsum",
+   "clips": [
+    "SC-002-R1"
+   ]
+  }
+ ]
+}

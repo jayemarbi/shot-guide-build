@@ -1,0 +1,24 @@
+{
+ "schema": "shot-guide-guides",
+ "schema_version": 1,
+ "contexts": [
+  {
+   "id": "travel",
+   "name": "Lorem",
+   "catalogue_context": "travel-adventure",
+   "subs": [],
+   "slots": [
+    {
+     "sub": null,
+     "level": "essential",
+     "priority": 1,
+     "when": "main",
+     "covers": "Ipsum",
+     "shots": [
+      "SC-001"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+build/
+build-tests/
+Payload/
+*.ipa
+*.xcodeproj/
+*.log
+*.xcresult
+*.p12
+*.p8
+*.mobileprovision
+*.cube

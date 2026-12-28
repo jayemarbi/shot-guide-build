@@ -1,0 +1,41 @@
+{
+ "schema": "shot-guide-pack",
+ "schema_version": 1,
+ "pack_version": "t1",
+ "made": "2026-12-28",
+ "min_app": "1.61",
+ "files": [
+  {
+   "path": "catalogue.json",
+   "bytes": 317,
+   "sha256": "537246682ae32f123f33acd14eb48a409011bac280426c56ebae45e5b09038d1"
+  },
+  {
+   "path": "clips/SC-001-R1.mp4",
+   "bytes": 2573,
+   "sha256": "4f109b072c5612512eceb373cda13dbb9df973bea6819f2b786b25aac93c2317"
+  },
+  {
+   "path": "clips/SC-002-R1.mp4",
+   "bytes": 2573,
+   "sha256": "4f109b072c5612512eceb373cda13dbb9df973bea6819f2b786b25aac93c2317"
+  },
+  {
+   "path": "guides.json",
+   "bytes": 361,
+   "sha256": "37255552dd55fd16206d68f867a4c84c7e4d57e45aaf836c9eeda915facfa6ae"
+  },
+  {
+   "path": "thumbs/SC-001.jpg",
+   "bytes": 2366,
+   "sha256": "dee7551400150d2e15398f6753f98ce056662d3ffddebeb04b99ac146da341eb"
+  },
+  {
+   "path": "thumbs/SC-002.jpg",
+   "bytes": 2366,
+   "sha256": "dee7551400150d2e15398f6753f98ce056662d3ffddebeb04b99ac146da341eb"
+  }
+ ],
+ "catalogue": "catalogue.json",
+ "guides": "guides.json"
+}

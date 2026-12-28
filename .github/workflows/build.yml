@@ -1,0 +1,79 @@
+name: Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.actor == github.repository_owner
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+      - name: Build
+        run: |
+          xcodebuild -project ShotGuide.xcodeproj -scheme ShotGuide -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -200; exit 1; }
+          grep -E "warning:" build.log | sort -u | head -60 || true
+      - name: Package
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ShotGuide.app Payload/
+          zip -qry ShotGuide.ipa Payload
+          shasum -a 256 ShotGuide.ipa | tee ShotGuide.ipa.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: app
+          path: |
+            ShotGuide.ipa
+            ShotGuide.ipa.sha256
+          retention-days: 3
+      - name: Simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = [(r, "Pro" in d["name"] and "Max" not in d["name"], d["name"], d["udid"])
+                   for r, ds in json.load(sys.stdin)["devices"].items() if "iOS" in r
+                   for d in ds if d["name"].startswith("iPhone")]
+          print(max(found)[3])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl privacy "$UDID" grant all com.example.shotguide || true
+          xcrun simctl ui "$UDID" appearance dark
+      - name: Test
+        run: |
+          xcodebuild test -project ShotGuide.xcodeproj -scheme ShotGuide \
+            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build-tests \
+            -resultBundlePath tests.xcresult CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || FAILED=1
+          grep -E "error:|Test Case.*(passed|failed)|Executed" test.log | sort -u | head -300 || true
+          exit ${FAILED:-0}
+      - name: Pictures
+        if: always() && steps.sim.outcome == 'success'
+        run: |
+          mkdir -p pictures
+          xcrun xcresulttool export attachments --path tests.xcresult --output-path pictures || true
+          tail -400 test.log > pictures/test-tail.txt || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.sim.outcome == 'success'
+        with:
+          name: tests
+          path: pictures
+          retention-days: 3
