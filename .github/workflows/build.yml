@@ -44,6 +44,23 @@ jobs:
             ShotGuide.ipa
             ShotGuide.ipa.sha256
           retention-days: 3
+  test:
+    if: github.actor == github.repository_owner
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ShotGuideTests, ShotGuideTour/ShootPagesTests, ShotGuideTour/TourTests]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
       - name: Simulator
         id: sim
         run: |
@@ -60,7 +77,7 @@ jobs:
           xcrun simctl ui "$UDID" appearance dark
       - name: Test
         run: |
-          xcodebuild test -project ShotGuide.xcodeproj -scheme ShotGuide \
+          xcodebuild test -project ShotGuide.xcodeproj -scheme ShotGuide -only-testing:${{ matrix.part }} \
             -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build-tests \
             -resultBundlePath tests.xcresult CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || FAILED=1
           grep -E "error:|Test Case.*(passed|failed)|Executed" test.log | sort -u | head -300 || true
@@ -74,6 +91,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && steps.sim.outcome == 'success'
         with:
-          name: tests
+          name: tests-${{ strategy.job-index }}
           path: pictures
           retention-days: 3
