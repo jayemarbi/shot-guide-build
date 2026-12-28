@@ -67,7 +67,9 @@ final class PackStoreTests: XCTestCase {
         try await packs.install(from: next) { _ in }
         XCTAssertEqual(packs.packVersion, "t2")
         XCTAssertEqual(kept(root), 2)
+        XCTAssertTrue(packs.hasPrevious)
         packs.confirmOpened()
+        XCTAssertFalse(packs.hasPrevious)
         XCTAssertEqual(kept(root), 1)
         XCTAssertEqual(store(root).packVersion, "t2")
     }

@@ -1,78 +1,76 @@
 import SwiftUI
 
 
+final class ShootRouter: ObservableObject {
+    @Published var path = NavigationPath()
+
+    func open(_ route: HomeView.Route) {
+        path.append(route)
+    }
+
+    func show(_ tripID: UUID) {
+        path.append(tripID)
+    }
+
+
+    func replace(with tripID: UUID, then route: HomeView.Route? = nil) {
+        var next = NavigationPath()
+        next.append(tripID)
+        if let route {
+            next.append(route)
+        }
+        path = next
+    }
+
+    func home() {
+        path = NavigationPath()
+    }
+}
 
 
 
 struct HomeView: View {
     @EnvironmentObject var store: TripStore
     @EnvironmentObject var location: LocationService
-    @State private var path = NavigationPath()
-    @State private var starting: OutingCategory? = nil
-    @State private var toDelete: Trip? = nil
+    @EnvironmentObject var packs: PackStore
+    @EnvironmentObject var places: WhereFinder
+    @StateObject private var router = ShootRouter()
+    @State private var filming: FilmRequest? = nil
+    @State private var problem: String? = nil
+    @State private var confirmed = false
 
 
     enum Route: Hashable {
         case scenes
+        case guided
+        case setup(GuideContext)
+        case planned
+        case library
+        case adding(UUID)
+        case shoots
+        case done(UUID)
+        case clips(UUID, copyNow: Bool)
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            List {
-
-                if let expiry = InstallInfo.expiry, expiry.timeIntervalSinceNow <= 14 * 86400 {
-                    Section {
-                        TimelineView(.periodic(from: .now, by: 60)) { context in
-                            InstallLine(expiry: expiry, now: context.date)
-                        }
-                    }
+        NavigationStack(path: $router.path) {
+            page
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: UUID.self) { id in
+                    OutingPage(tripID: id)
                 }
-                newSection
-                carryOnSection
-                completedSection
-            }
-            .navigationTitle("Shot Guide")
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    HomeStatus()
+                .navigationDestination(for: Route.self) { route in
+                    destination(route)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(value: Route.scenes) {
-                        Text("Scenes")
-                            .fontWeight(.semibold)
-                    }
-                }
-            }
-            .onAppear { location.start() }
-            .navigationDestination(for: UUID.self) { id in
-                OutingPage(tripID: id)
-            }
-            .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .scenes:
-                    ScenesView()
-                }
-            }
-            .sheet(item: $starting) { category in
-                NewOutingView(category: category) { made in
-                    starting = nil
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                        path.append(made.id)
-                    }
-                }
-            }
-            .alert(
-                "Delete this?",
-                isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
-                presenting: toDelete
-            ) { trip in
-                Button("Delete it and \(trip.clips.count) clips", role: .destructive) {
-                    store.deleteTrip(trip.id)
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: { trip in
-                Text("\(trip.place) and its clips will be removed from this phone. Copy them to your SSD first.")
-            }
+        }
+        .environmentObject(router)
+        .fullScreenCover(item: $filming) { request in
+            FilmRequestScreen(request: request)
+        }
+        .alert("Couldn't open the camera", isPresented: problemShowing) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(problem ?? "")
         }
 
         .alert(
@@ -85,114 +83,170 @@ struct HomeView: View {
         }
     }
 
-
-
-    private var newSection: some View {
-        Section {
-            ForEach([OutingCategory.trip, .spot, .experience, .stay, .idea]) { category in
-                newRow(category)
-            }
-        } header: {
-            Text("New")
-        }
+    private var problemShowing: Binding<Bool> {
+        Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })
     }
 
-
-    @ViewBuilder
-    private var carryOnSection: some View {
-        let open = store.trips.filter { $0.completedAt == nil }
-            .sorted { $0.lastActivity > $1.lastActivity }
-        if !open.isEmpty {
-            Section {
-                ForEach(open) { trip in
-                    NavigationLink(value: trip.id) {
-                        OutingRow(trip: trip)
-                    }
-                    .swipeActions(edge: .leading) {
-                        Button {
-                            store.setCompleted(true, tripID: trip.id)
-                        } label: {
-                            Label("Completed", systemImage: "checkmark.circle.fill")
-                        }
-                        .tint(.green)
-                    }
-                    .swipeActions {
-                        deleteButton(trip)
-                    }
+    private var page: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                if let trip = store.openShoots.first {
+                    continueCard(trip)
                 }
-            } header: {
-                Text("Carry on")
-            } footer: {
-                Text("Swipe right when you've got everything, or tap Mark completed at the bottom of its page.")
+                cards
             }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+        }
+        .safeAreaInset(edge: .bottom) {
+            QuickCaptureButton(action: quickCapture)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                .background(Color.black)
+        }
+        .onAppear(perform: appeared)
+#if targetEnvironment(simulator)
+
+        .task { await packs.installTestPack() }
+#endif
+        .onChange(of: location.location) { _, latest in
+            places.update(latest)
         }
     }
 
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Shot Guide")
+                .font(.largeTitle.bold())
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                Text(statusLine(at: context.date))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
 
-    @ViewBuilder
-    private var completedSection: some View {
-        let done = store.trips.filter { $0.completedAt != nil }
-            .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
-        if !done.isEmpty {
-            Section {
-                ForEach(done) { trip in
-                    NavigationLink(value: trip.id) {
-                        OutingRow(trip: trip)
-                    }
-                    .swipeActions(edge: .leading) {
-                        Button {
-                            store.setCompleted(false, tripID: trip.id)
-                        } label: {
-                            Label("Reopen", systemImage: "arrow.uturn.backward")
-                        }
-                        .tint(.orange)
-                    }
-                    .swipeActions {
-                        deleteButton(trip)
-                    }
+            if let expiry = InstallInfo.expiry, expiry.timeIntervalSinceNow <= 14 * 86400 {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    InstallLine(expiry: expiry, now: context.date)
                 }
-            } header: {
-                Text("Completed")
-            } footer: {
-                Text("Tap one to tag its clips and copy it to the SSD. Swipe right to reopen it.")
             }
         }
+        .padding(.bottom, 4)
     }
 
-    private func deleteButton(_ trip: Trip) -> some View {
-        Button {
-            toDelete = trip
-        } label: {
-            Label("Delete", systemImage: "trash")
+    private func statusLine(at date: Date) -> String {
+        var parts: [String] = []
+        if let coordinate = location.location?.coordinate,
+           let golden = GoldenHour.text(at: date, latitude: coordinate.latitude, longitude: coordinate.longitude) {
+            parts.append(golden == "Golden now" ? golden : "Golden hour " + golden)
         }
-        .tint(.red)
+        if let minutes = store.minutesOfVideoLeft {
+            parts.append(minutes >= 120 ? "\(minutes / 60) h of 4K left" : "\(minutes) min of 4K left")
+        }
+        return parts.joined(separator: " · ")
     }
 
-    private func newRow(_ category: OutingCategory) -> some View {
-        Button {
-            starting = category
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: category.symbol)
-                    .font(.title3)
-                    .frame(width: 40, height: 40)
-                    .background(Color.orange.opacity(0.17), in: RoundedRectangle(cornerRadius: 10))
-                    .foregroundStyle(Color.orange)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(category.title)
-                        .font(.headline)
-                    Text(category.line)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
+    private func continueCard(_ trip: Trip) -> some View {
+        NavigationLink(value: trip.id) {
+            PictureCard(ratio: 1.6, eyebrow: "Continue", title: trip.place, line: continueLine(trip)) {
+                TripPicture(trip: trip, preferNext: true)
             }
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.primary)
+    }
+
+    private func continueLine(_ trip: Trip) -> String {
+        if let item = trip.nextItem {
+            return "Next: " + item.shownName(in: packs.catalogue)
+        }
+        return trip.clips.count == 1 ? "1 clip" : "\(trip.clips.count) clips"
+    }
+
+    private var cards: some View {
+        VStack(spacing: 12) {
+            NavigationLink(value: Route.guided) {
+                CardRow(symbol: "safari", title: "Guided shoot", line: "Say what you're doing, get a plan")
+            }
+            NavigationLink(value: Route.planned) {
+                CardRow(symbol: "list.bullet", title: "Planned shoot", line: "Film a brief from your PC, or your own list")
+            }
+            HStack(spacing: 12) {
+                NavigationLink(value: Route.library) {
+                    HomeTile(symbol: "square.grid.2x2", title: "Shot library")
+                }
+                NavigationLink(value: Route.shoots) {
+                    HomeTile(symbol: "folder", title: "My shoots")
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func destination(_ route: Route) -> some View {
+        switch route {
+        case .scenes:
+            ScenesView()
+        case .guided:
+            GuidedStartView()
+        case .setup(let guide):
+            GuidedSetupView(guide: guide)
+        case .planned:
+            PlannedView()
+        case .library:
+            ShotLibraryView()
+        case .adding(let id):
+            ShotLibraryView(adding: id)
+        case .shoots:
+            MyShootsView()
+        case .done(let id):
+            ShootDoneView(tripID: id)
+        case .clips(let id, let copyNow):
+            TripView(tripID: id, copyNow: copyNow)
+        }
+    }
+
+    private func appeared() {
+        location.start()
+        places.update(location.location)
+
+        if !confirmed && !packs.catalogue.shots.isEmpty {
+            packs.confirmOpened()
+        }
+        confirmed = true
+    }
+
+
+    private func quickCapture() {
+        do {
+            let trip = try store.quickCaptureShoot(open: store.activeShoot()?.id,
+                                                   near: places.names(near: location.location))
+            filming = FilmRequest(tripID: trip.id, quick: true)
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+}
+
+
+private struct HomeTile: View {
+    let symbol: String
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .foregroundStyle(.secondary)
+            Text(title)
+                .font(.headline)
+                .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(ShootStyle.card, in: RoundedRectangle(cornerRadius: ShootStyle.corner))
+        .contentShape(Rectangle())
     }
 }
 
@@ -267,7 +321,9 @@ struct OutingPage: View {
     @EnvironmentObject var store: TripStore
 
     var body: some View {
-        if store.trip(id: tripID)?.category == .idea {
+        if let trip = store.trip(id: tripID), trip.shoot != nil, trip.completedAt == nil {
+            ShootView(tripID: tripID)
+        } else if store.trip(id: tripID)?.category == .idea {
             IdeaView(ideaID: tripID)
         } else {
             TripView(tripID: tripID)

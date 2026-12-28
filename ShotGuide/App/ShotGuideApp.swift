@@ -8,6 +8,8 @@ struct ShotGuideApp: App {
     @StateObject private var tagLibrary = TagLibrary()
     @StateObject private var songs = SongLibrary()
     @StateObject private var looks = LookLibrary()
+    @StateObject private var packs = PackStore()
+    @StateObject private var places = WhereFinder()
 
     init() {
         UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
@@ -34,6 +36,8 @@ struct ShotGuideApp: App {
                 .environmentObject(tagLibrary)
                 .environmentObject(songs)
                 .environmentObject(looks)
+                .environmentObject(packs)
+                .environmentObject(places)
                 .preferredColorScheme(.dark)
                 .tint(.orange)
                 .onAppear { location.start() }

@@ -110,7 +110,10 @@ extension Trip {
     var essentialsFilmed: Bool {
         guard let shoot else { return false }
         let filmed = filmedItems
-        return shoot.items.filter { $0.level == "essential" }.allSatisfy { filmed.contains($0.id) }
+
+        let essentials = shoot.items.filter { $0.level == "essential" }
+        let wanted = essentials.isEmpty ? shoot.items : essentials
+        return !wanted.isEmpty && wanted.allSatisfy { filmed.contains($0.id) }
     }
 }
 

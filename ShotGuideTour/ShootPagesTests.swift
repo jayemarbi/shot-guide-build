@@ -8,7 +8,7 @@ final class ShootPagesTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = true
         app = XCUIApplication()
-        let pack = Bundle(for: ShootPagesTests.self).resourceURL?.appendingPathComponent("Fixtures/pack").path ?? ""
+        let pack = Bundle(for: ShootPagesTests.self).resourceURL?.appendingPathComponent("Fixtures/pack-full").path ?? ""
         app.launchArguments = ["-shootPack", pack]
         addUIInterruptionMonitor(withDescription: "Permissions") { alert in
             for name in ["Allow While Using App", "Allow", "OK", "Allow Once"] where alert.buttons[name].exists {

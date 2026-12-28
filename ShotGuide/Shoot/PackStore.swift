@@ -230,6 +230,8 @@ final class PackStore: ObservableObject {
     @Published private(set) var packVersion: String? = nil
     @Published private(set) var hasClips = false
 
+    @Published private(set) var hasPrevious = false
+
     private let root: URL
     private let bundle: Bundle
     private var installing = false
@@ -337,6 +339,7 @@ final class PackStore: ObservableObject {
         now.opened = true
         guard (try? point(now)) != nil else { return }
         sweep(keeping: [current])
+        hasPrevious = false
     }
 
 
@@ -408,6 +411,7 @@ final class PackStore: ObservableObject {
         guard let pack = found, let name = now.current else {
             loaded = nil
             packVersion = nil
+            hasPrevious = false
             hasClips = false
             self.catalogue = bundled("catalogue", ShotCatalogue.self) ?? .empty
             self.guides = bundled("guides", ShootGuides.self) ?? .empty
@@ -428,6 +432,7 @@ final class PackStore: ObservableObject {
         loaded = name
         packVersion = manifest.packVersion
         hasClips = !clipFiles.isEmpty
+        hasPrevious = now.previous != nil
         self.catalogue = catalogue
         self.guides = guides
     }

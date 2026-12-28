@@ -1207,6 +1207,7 @@ extension TripView {
         }
     }
 
+
     private func completedSection(_ trip: Trip) -> some View {
         Section {
             HStack(spacing: 14) {
