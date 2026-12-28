@@ -133,9 +133,15 @@ final class ShootPagesTests: XCTestCase {
             button(name).tap()
         }
         picture("card-half-speed")
-        tap("More")
+
+        app.swipeUp()
+        sleep(1)
+        let more = app.buttons.matching(NSPredicate(format: "label == 'More'")).allElementsBoundByIndex.last
+        try XCTUnwrap(more).tap()
+        sleep(1)
         picture("card-more")
-        XCTAssertTrue(item("Common mistakes").exists || item("Camera").exists)
+        XCTAssertTrue(app.staticTexts["Camera"].exists || app.staticTexts["Evidence"].exists)
+        XCTAssertFalse(item("No camera is available").exists)
     }
 
     func test4PlannedAndPack() throws {
