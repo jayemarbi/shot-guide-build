@@ -46,10 +46,28 @@ final class ShootStoreTests: XCTestCase {
     private func csvRows(_ trip: Trip) -> [[String: String]] {
         let lines = TripStore.catalogCSV(for: trip).replacingOccurrences(of: "\u{FEFF}", with: "")
             .components(separatedBy: "\r\n").filter { !$0.isEmpty }
-        let names = lines[0].components(separatedBy: ",")
+        let names = fields(lines[0])
         return lines.dropFirst().map { line in
-            Dictionary(uniqueKeysWithValues: zip(names, line.components(separatedBy: ",")))
+            let values = fields(line)
+            XCTAssertEqual(values.count, names.count, "a value for every column")
+            return Dictionary(uniqueKeysWithValues: zip(names, values))
         }
+    }
+
+
+    private func fields(_ line: String) -> [String] {
+        var out = [""]
+        var quoted = false
+        for character in line {
+            if character == "\"" {
+                quoted.toggle()
+            } else if character == "," && !quoted {
+                out.append("")
+            } else {
+                out[out.count - 1].append(character)
+            }
+        }
+        return out
     }
 
     func testFilmedSkippedAndQuickAreNeverMixedUp() throws {

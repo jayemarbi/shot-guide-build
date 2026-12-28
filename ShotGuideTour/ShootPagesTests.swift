@@ -21,7 +21,19 @@ final class ShootPagesTests: XCTestCase {
         XCTAssertTrue(app.buttons["Quick capture"].waitForExistence(timeout: 30))
     }
 
+
+    private func allow() {
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<4 {
+            let names = ["Allow While Using App", "Allow", "OK"]
+            guard let answer = names.map({ system.alerts.buttons[$0] }).first(where: { $0.exists }) else { return }
+            answer.tap()
+            sleep(1)
+        }
+    }
+
     private func picture(_ name: String) {
+        allow()
         step += 1
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = String(format: "%02d-%@", step, name)
@@ -76,6 +88,16 @@ final class ShootPagesTests: XCTestCase {
         XCTAssertTrue(item("More ideas").exists)
         app.swipeDown()
         app.swipeDown()
+        let before = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Next'")).firstMatch.label
+        tap("Swap this shot")
+        picture("swap")
+        XCTAssertTrue(button("Choose from the library").waitForExistence(timeout: 10))
+        tap("Cancel")
+        tap("Skip this shot")
+        picture("skipped")
+        XCTAssertNotEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Next'")).firstMatch.label, before)
+        XCTAssertTrue(item("Skipped").exists)
+        XCTAssertFalse(app.images["Filmed"].exists)
         tap("Film it")
         sleep(4)
         picture("camera")
@@ -101,18 +123,19 @@ final class ShootPagesTests: XCTestCase {
         XCTAssertGreaterThan(shots.count, 4)
         let search = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.searchFields.firstMatch
         XCTAssertTrue(search.exists)
-        let shot = shots.element(boundBy: shots.count - 1)
-        if shot.isHittable {
-            shot.tap()
-            sleep(3)
-            picture("card")
-            XCTAssertTrue(button("Film it").waitForExistence(timeout: 10))
-            if button("More").exists {
-                button("More").tap()
-                sleep(1)
-                picture("card-more")
-            }
+
+        let card = shots.allElementsBoundByIndex.first { $0.frame.height > 150 && $0.isHittable }
+        try XCTUnwrap(card).tap()
+        sleep(3)
+        picture("card")
+        XCTAssertTrue(button("Film it").waitForExistence(timeout: 10))
+        for name in ["Half speed", "Pause"] where button(name).exists {
+            button(name).tap()
         }
+        picture("card-half-speed")
+        tap("More")
+        picture("card-more")
+        XCTAssertTrue(item("Common mistakes").exists || item("Camera").exists)
     }
 
     func test4PlannedAndPack() throws {
